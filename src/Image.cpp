@@ -2,6 +2,7 @@
 
 #include "rendering/U_gladGlfw.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <spdlog/spdlog.h>
@@ -229,12 +230,13 @@ bool upload(const pixel::Raster& raster, GpuTexture& out) {
 	GLint unpack = 4;
 	glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, raster.width, raster.height, 0, GL_RGBA,
 				 GL_UNSIGNED_BYTE, raster.rgba.data());
+	glGenerateMipmap(GL_TEXTURE_2D);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, unpack);
 	glBindTexture(GL_TEXTURE_2D, 0);
 
@@ -274,6 +276,41 @@ bool savePng(const std::string& path, const pixel::Raster& raster) {
 		spdlog::warn("[rigImage] PNG write failed: {}", path);
 	}
 	return ok != 0;
+}
+
+void flattenOnWhiteInPlace(pixel::Raster& raster) {
+	if (raster.width < 1 || raster.height < 1) {
+		return;
+	}
+	const size_t n = static_cast<size_t>(raster.width) * static_cast<size_t>(raster.height);
+	if (raster.rgba.size() < n * 4) {
+		return;
+	}
+	for (size_t i = 0; i < n; ++i) {
+		unsigned char* p = raster.rgba.data() + i * 4;
+		const float a = static_cast<float>(p[3]) / 255.f;
+		if (a >= 0.999f) {
+			p[3] = 255;
+			continue;
+		}
+		// Premultiplied-style composite on paper white.
+		p[0] = static_cast<unsigned char>(
+			std::lround(static_cast<float>(p[0]) * a + 255.f * (1.f - a)));
+		p[1] = static_cast<unsigned char>(
+			std::lround(static_cast<float>(p[1]) * a + 255.f * (1.f - a)));
+		p[2] = static_cast<unsigned char>(
+			std::lround(static_cast<float>(p[2]) * a + 255.f * (1.f - a)));
+		p[3] = 255;
+	}
+}
+
+bool flattenOnWhiteToPng(const std::string& src, const std::string& dst, int maxEdge) {
+	pixel::Raster raster;
+	if (!load(src, raster, maxEdge) || raster.width < 1 || raster.height < 1) {
+		return false;
+	}
+	flattenOnWhiteInPlace(raster);
+	return savePng(dst, raster);
 }
 
 } // namespace image

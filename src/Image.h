@@ -42,7 +42,8 @@ struct FloatRaster {
 /// Empty when the href is a URL or no file exists.
 std::string resolvePath(const std::string& href, const std::string& basePath = {});
 
-/** @brief Pixel width/height without a full decode. False when the file is not an image. */
+/** @brief Pixel width/height without a full decode. False when the file is not an image.
+ *  @details Reads the header on each call. The caller keeps the result. */
 bool size(const std::string& path, int& w, int& h);
 bool load(const std::string& path, pixel::Raster& out, int maxEdge = kDefaultMaxEdge);
 /** @brief Decode a Radiance HDR (or any stb float image) into @p out. */
@@ -54,6 +55,18 @@ void destroy(GpuTexture& tex);
 
 /** @brief Write @p raster as PNG. Parent folder must exist. */
 bool savePng(const std::string& path, const pixel::Raster& raster);
+
+/**
+ * @brief Composite transparent pixels on paper white in place (alpha becomes 255).
+ * @details Used for PDF/X-1a before CMYK convert. No-op when the buffer is empty.
+ */
+void flattenOnWhiteInPlace(pixel::Raster& raster);
+
+/**
+ * @brief Decode @p src, composite transparent pixels on white, write opaque PNG to @p dst.
+ * @details Used for PDF/X-1a image flatten. False when decode or write fails.
+ */
+bool flattenOnWhiteToPng(const std::string& src, const std::string& dst, int maxEdge = 0);
 
 } // namespace image
 } // namespace rig
